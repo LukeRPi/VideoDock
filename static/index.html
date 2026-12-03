@@ -94,6 +94,7 @@
           <div id="overlay-layer" class="overlay-layer">
             <div id="guide-v" class="snap-guide snap-guide-v hidden"></div>
             <div id="guide-h" class="snap-guide snap-guide-h hidden"></div>
+            <div id="logo-container"></div>
             <div id="overlays-container"></div>
           </div>
           <div id="stage-loading" class="stage-loading hidden">
@@ -130,7 +131,7 @@
         </div>
       </section>
 
-      <!-- COLONNA DESTRA: LISTA TESTI E PROPRIETÀ DEL TESTO SELEZIONATO -->
+      <!-- COLONNA DESTRA: LISTA TESTI, LOGO E PROPRIETÀ -->
       <aside class="sidebar-column">
         <div class="sidebar-top">
           <button id="btn-add-text" class="btn btn-primary btn-block" type="button">+ Aggiungi testo qui</button>
@@ -144,6 +145,66 @@
           <div id="overlay-list" class="overlay-list"></div>
           <div id="overlay-list-empty" class="empty-small">
             Nessun testo ancora. Premi <strong>+ Aggiungi testo qui</strong> per iniziare!
+          </div>
+        </div>
+
+        <!-- PANNELLO LOGO PRE-IMPOSTATO (logo.png) -->
+        <div id="logo-card" class="panel-card">
+          <div class="panel-title-row logo-card-header">
+            <span class="panel-title">Logo sul video</span>
+            <label id="logo-toggle-wrap" class="switch-label hidden">
+              <input id="input-logo-enabled" type="checkbox">
+              <span>Mostra</span>
+            </label>
+          </div>
+          <div id="logo-missing-note" class="empty-small hidden">
+            Nessun <code>logo.png</code> trovato. Copia <code>logo.png</code> nella cartella principale prima della build Docker (oppure in <code>data/logo.png</code>).
+          </div>
+          <div id="logo-controls" class="logo-controls hidden">
+            <div class="form-group">
+              <div class="label-with-value">
+                <label for="input-logo-size" class="form-label">Dimensione logo</label>
+                <span id="logo-size-value" class="muted-note">16%</span>
+              </div>
+              <input id="input-logo-size" class="form-range" type="range" min="4" max="70" step="1" value="16">
+            </div>
+
+            <div class="form-group">
+              <span class="form-label">Posizione rapida (oppure trascina sul video)</span>
+              <div class="corner-grid">
+                <button type="button" class="btn btn-secondary btn-xs" data-logo-pos="tl">↖ Alto SX</button>
+                <button type="button" class="btn btn-secondary btn-xs" data-logo-pos="tr">↗ Alto DX</button>
+                <button type="button" class="btn btn-secondary btn-xs" data-logo-pos="bl">↙ Basso SX</button>
+                <button type="button" class="btn btn-secondary btn-xs" data-logo-pos="br">↘ Basso DX</button>
+                <button type="button" class="btn btn-secondary btn-xs corner-center" data-logo-pos="center">Centra</button>
+              </div>
+            </div>
+
+            <div class="form-group">
+              <span class="form-label">Sfondo morbido dietro al logo (blur)</span>
+              <div class="segmented" role="group" aria-label="Colore sfondo morbido logo">
+                <button type="button" class="seg-btn" data-logo-glow="none">Nessuno</button>
+                <button type="button" class="seg-btn" data-logo-glow="white">Bianco</button>
+                <button type="button" class="seg-btn" data-logo-glow="black">Nero</button>
+              </div>
+            </div>
+
+            <div id="logo-glow-sliders" class="logo-glow-sliders hidden">
+              <div class="form-group">
+                <div class="label-with-value">
+                  <label for="input-logo-spread" class="form-label">Ampiezza</label>
+                  <span id="logo-spread-value" class="muted-note">25%</span>
+                </div>
+                <input id="input-logo-spread" class="form-range" type="range" min="0" max="100" step="2" value="25">
+              </div>
+              <div class="form-group">
+                <div class="label-with-value">
+                  <label for="input-logo-softness" class="form-label">Morbidezza</label>
+                  <span id="logo-softness-value" class="muted-note">40%</span>
+                </div>
+                <input id="input-logo-softness" class="form-range" type="range" min="0" max="100" step="2" value="40">
+              </div>
+            </div>
           </div>
         </div>
 
@@ -187,10 +248,30 @@
 
           <div class="form-group">
             <div class="label-with-value">
-              <label for="input-font-size" class="form-label">Dimensione</label>
-              <span id="font-size-label" class="muted-note">Media</span>
+              <label for="input-font-size-pt" class="form-label">Dimensione</label>
+              <div class="size-stepper">
+                <button id="btn-font-dec" class="btn btn-secondary btn-xs" type="button" title="Riduci dimensione">−</button>
+                <input id="input-font-size-pt" class="form-input form-input-pt" type="number" min="12" max="200" step="1" value="60" aria-label="Dimensione in punti">
+                <span class="pt-unit">pt</span>
+                <button id="btn-font-inc" class="btn btn-secondary btn-xs" type="button" title="Aumenta dimensione">+</button>
+                <select id="select-font-size-preset" class="form-select form-select-preset" aria-label="Misure rapide stile Word">
+                  <option value="">Misura ▾</option>
+                  <option value="16">16 pt</option>
+                  <option value="20">20 pt</option>
+                  <option value="24">24 pt</option>
+                  <option value="32">32 pt</option>
+                  <option value="40">40 pt</option>
+                  <option value="48">48 pt</option>
+                  <option value="60">60 pt</option>
+                  <option value="72">72 pt</option>
+                  <option value="96">96 pt</option>
+                  <option value="120">120 pt</option>
+                  <option value="160">160 pt</option>
+                  <option value="200">200 pt</option>
+                </select>
+              </div>
             </div>
-            <input id="input-font-size" class="form-range" type="range" min="0.03" max="0.16" step="0.005" value="0.06">
+            <input id="input-font-size" class="form-range" type="range" min="12" max="200" step="1" value="60">
           </div>
 
           <div class="form-group">

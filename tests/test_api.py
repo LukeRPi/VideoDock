@@ -164,3 +164,88 @@ def test_optional_password_protection(tmp_path: Path, monkeypatch):
         res_ok = client.get("/api/projects")
         assert res_ok.status_code == 200
         assert res_ok.json() == []
+
+
+def test_logo_endpoints_and_project_persistence(tmp_path: Path, monkeypatch):
+    from PIL import Image, ImageDraw
+
+    data_dir = tmp_path / "data_logo"
+    data_dir.mkdir(parents=True, exist_ok=True)
+    monkeypatch.setenv("DATA_DIR", str(data_dir))
+    monkeypatch.setenv("APP_PASSWORD", "")
+    monkeypatch.setenv("FFMPEG_PRESET", "ultrafast")
+    reload_settings()
+
+    with TestClient(app) as client:
+        # Senza logo.png -> available=False e preview 404
+        info_missing = client.get("/api/logo/info")
+        assert info_missing.status_code == 200
+        assert info_missing.json()["available"] is False
+        assert client.get("/api/logo/preview").status_code == 404
+
+        # Aggiunge logo.png in DATA_DIR (senza rebuild)
+        logo_file = data_dir / "logo.png"
+        im = Image.new("RGBA", (160, 80), (0, 0, 0, 0))
+        ImageDraw.Draw(im).rounded_rectangle([10, 10, 150, 70], radius=12, fill=(37, 99, 235, 255))
+        im.save(logo_file, format="PNG")
+
+        info_ok = client.get("/api/logo/info")
+        assert info_ok.status_code == 200
+        payload = info_ok.json()
+        assert payload["available"] is True
+        assert payload["width"] == 160
+        assert payload["height"] == 80
+        assert payload["aspect_ratio"] == 2.0
+
+        prev = client.get("/api/logo/preview?glow_color=white&glow_spread=0.5&glow_softness=0.6")
+        assert prev.status_code == 200
+        assert prev.headers["content-type"] == "image/png"
+        assert len(prev.content) > 500
+
+        # Salvataggio impostazioni logo + dimensione testo custom 120pt su progetto
+        clip = tmp_path / "demo.mp4"
+        _make_clip(clip)
+        with clip.open("rb") as fh:
+            up = client.post("/api/projects", files={"file": ("demo.mp4", fh, "video/mp4")})
+        assert up.status_code == 201
+        pid = up.json()["id"]
+        _wait_ready(client, pid)
+
+        upd = client.put(
+            f"/api/projects/{pid}",
+            json={
+                "name": "Con Logo",
+                "overlays": [
+                    {
+                        "id": "t1",
+                        "text": "Grande 120pt",
+                        "x": 0.5,
+                        "y": 0.8,
+                        "start_time": 0.0,
+                        "end_time": 1.5,
+                        "font_id": "moderno",
+                        "font_size": 0.12,
+                        "color": "#FFFFFF",
+                        "bg_style": "box",
+                        "bg_color": "#000000",
+                        "fade": False,
+                    }
+                ],
+                "logo": {
+                    "enabled": True,
+                    "x": 0.15,
+                    "y": 0.15,
+                    "size": 0.22,
+                    "glow_color": "black",
+                    "glow_spread": 0.6,
+                    "glow_softness": 0.5,
+                },
+            },
+        )
+        assert upd.status_code == 200
+        saved = client.get(f"/api/projects/{pid}").json()
+        assert saved["logo"]["enabled"] is True
+        assert saved["logo"]["glow_color"] == "black"
+        assert saved["logo"]["glow_spread"] == 0.6
+        assert saved["overlays"][0]["font_size"] == 0.12
+

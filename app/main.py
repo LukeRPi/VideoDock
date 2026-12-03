@@ -8,12 +8,12 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 import aiofiles
-from fastapi import FastAPI, File, HTTPException, Request, UploadFile
+from fastapi import FastAPI, File, HTTPException, Query, Request, Response, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from . import auth, fonts, storage
+from . import auth, fonts, logo as logo_mod, renderer, storage
 from .config import get_settings
 from .jobs import job_manager
 from .models import Project, ProjectSummary, ProjectUpdate
@@ -96,6 +96,7 @@ async def health():
         "retention_days": settings.retention_days,
         "max_upload_mb": settings.max_upload_mb,
         "fonts_count": len(fonts.FONT_SPECS),
+        "logo_available": logo_mod.get_logo_info().available,
     }
 
 
@@ -157,6 +158,46 @@ async def get_font_file(font_id: str):
         path,
         media_type=media_type,
         headers={"Cache-Control": "public, max-age=86400"},
+    )
+
+
+# ---------------------------------------------------------------------------
+# Logo pre-impostato (logo.png) + anteprima leggera con alone blur/feather
+# ---------------------------------------------------------------------------
+
+
+@app.get("/api/logo/info")
+async def get_logo_info_endpoint():
+    return logo_mod.get_logo_info().to_dict()
+
+
+@app.get("/api/logo/preview")
+async def get_logo_preview(
+    glow_color: str = Query(default="none"),
+    glow_spread: float = Query(default=0.25, ge=0.0, le=1.0),
+    glow_softness: float = Query(default=0.40, ge=0.0, le=1.0),
+):
+    info = logo_mod.get_logo_info()
+    if not info.available or info.path is None:
+        raise HTTPException(status_code=404, detail="Nessun file logo.png disponibile sul server.")
+
+    color = glow_color if glow_color in {"none", "white", "black"} else "none"
+    # Quantizza a passi del 2% per massimizzare i cache hit durante lo scorrimento degli slider
+    spread_bucket = int(round(glow_spread * 100 / 2.0) * 2)
+    softness_bucket = int(round(glow_softness * 100 / 2.0) * 2)
+
+    png_bytes = await asyncio.to_thread(
+        renderer.render_logo_preview_png_bytes,
+        str(info.path),
+        info.version_tag,
+        color,
+        spread_bucket,
+        softness_bucket,
+    )
+    return Response(
+        content=png_bytes,
+        media_type="image/png",
+        headers={"Cache-Control": "public, max-age=300"},
     )
 
 
@@ -268,6 +309,8 @@ async def update_project(project_id: str, payload: ProjectUpdate):
         normalized_overlays.append(ov)
 
     project.overlays = normalized_overlays
+    if payload.logo is not None:
+        project.logo = payload.logo
     return storage.save_project(project)
 
 

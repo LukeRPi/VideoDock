@@ -38,6 +38,26 @@
       return requestJson("/api/fonts");
     },
 
+    getLogoInfo: function () {
+      return requestJson("/api/logo/info");
+    },
+
+    getLogoPreviewUrl: function (logo, versionTag) {
+      var color = (logo && logo.glow_color) || "none";
+      var spread = logo ? Number(logo.glow_spread || 0).toFixed(2) : "0.25";
+      var softness = logo ? Number(logo.glow_softness || 0).toFixed(2) : "0.40";
+      var v = versionTag ? "&v=" + encodeURIComponent(versionTag) : "";
+      return (
+        "/api/logo/preview?glow_color=" +
+        encodeURIComponent(color) +
+        "&glow_spread=" +
+        encodeURIComponent(spread) +
+        "&glow_softness=" +
+        encodeURIComponent(softness) +
+        v
+      );
+    },
+
     listProjects: function () {
       return requestJson("/api/projects");
     },

@@ -133,6 +133,7 @@ class JobManager:
                     work_dir=storage.project_dir(project_id) / "work",
                     meta=proj.video,
                     overlays=proj.overlays,
+                    logo=proj.logo,
                     progress_cb=_on_progress,
                     cancel_check=cancel_event.is_set,
                 )

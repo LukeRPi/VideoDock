@@ -28,6 +28,7 @@
     health: null,
     fonts: [],
     fontMap: {},
+    logoInfo: { available: false, aspect_ratio: 1, version_tag: "" },
     project: null,
     selectedOverlayId: null,
     saveTimer: null,
@@ -102,11 +103,32 @@
     }
   }
 
-  function fontSizeDescription(val) {
-    if (val <= 0.045) return "Piccola";
-    if (val <= 0.075) return "Media";
-    if (val <= 0.11) return "Grande";
-    return "Molto grande";
+  function fontSizeToPt(val) {
+    var pt = Math.round((Number(val) || 0.06) * 1000);
+    return Math.max(12, Math.min(200, pt));
+  }
+
+  function ptToFontSize(pt) {
+    var clamped = Math.max(12, Math.min(200, Math.round(Number(pt) || 60)));
+    return Number((clamped / 1000).toFixed(3));
+  }
+
+  function ensureProjectLogo() {
+    if (!state.project) {
+      return null;
+    }
+    if (!state.project.logo) {
+      state.project.logo = {
+        enabled: false,
+        x: 0.88,
+        y: 0.14,
+        size: 0.16,
+        glow_color: "none",
+        glow_spread: 0.25,
+        glow_softness: 0.40
+      };
+    }
+    return state.project.logo;
   }
 
   function getSelectedOverlay() {
@@ -522,10 +544,62 @@
       return;
     }
     var overlays = state.project.overlays || [];
+    var logo = ensureProjectLogo();
     stageCtrl.setData(overlays, state.selectedOverlayId);
+    stageCtrl.setLogo(logo, false);
     timelineCtrl.setData(overlays, state.selectedOverlayId);
     renderOverlayList();
+    renderLogoPanel();
     renderInspector();
+  }
+
+  function renderLogoPanel() {
+    var available = Boolean(state.logoInfo && state.logoInfo.available);
+    var toggleWrap = byId("logo-toggle-wrap");
+    var missingNote = byId("logo-missing-note");
+    var controls = byId("logo-controls");
+
+    if (!available) {
+      toggleWrap.classList.add("hidden");
+      controls.classList.add("hidden");
+      missingNote.classList.remove("hidden");
+      return;
+    }
+
+    missingNote.classList.add("hidden");
+    toggleWrap.classList.remove("hidden");
+
+    var logo = ensureProjectLogo();
+    if (!logo) {
+      controls.classList.add("hidden");
+      return;
+    }
+
+    byId("input-logo-enabled").checked = Boolean(logo.enabled);
+    controls.classList.toggle("hidden", !logo.enabled);
+
+    var sizePct = Math.round((Number(logo.size) || 0.16) * 100);
+    byId("input-logo-size").value = String(sizePct);
+    byId("logo-size-value").textContent = sizePct + "%";
+
+    var glowBtns = document.querySelectorAll("[data-logo-glow]");
+    for (var i = 0; i < glowBtns.length; i++) {
+      glowBtns[i].classList.toggle(
+        "active",
+        glowBtns[i].getAttribute("data-logo-glow") === (logo.glow_color || "none")
+      );
+    }
+
+    var hasGlow = logo.glow_color === "white" || logo.glow_color === "black";
+    byId("logo-glow-sliders").classList.toggle("hidden", !hasGlow);
+
+    var spreadPct = Math.round((Number(logo.glow_spread) || 0) * 100);
+    byId("input-logo-spread").value = String(spreadPct);
+    byId("logo-spread-value").textContent = spreadPct + "%";
+
+    var softnessPct = Math.round((Number(logo.glow_softness) || 0) * 100);
+    byId("input-logo-softness").value = String(softnessPct);
+    byId("logo-softness-value").textContent = softnessPct + "%";
   }
 
   function renderOverlayList() {
@@ -582,8 +656,12 @@
     byId("input-start-time").value = formatTimePrecise(ov.start_time);
     byId("input-end-time").value = formatTimePrecise(ov.end_time);
     byId("select-font").value = ov.font_id || "moderno";
-    byId("input-font-size").value = String(ov.font_size);
-    byId("font-size-label").textContent = fontSizeDescription(ov.font_size);
+
+    var ptVal = fontSizeToPt(ov.font_size);
+    byId("input-font-size").value = String(ptVal);
+    byId("input-font-size-pt").value = String(ptVal);
+    byId("select-font-size-preset").value = "";
+
     byId("input-text-color").value = ov.color;
     highlightSwatch("text-color-swatches", ov.color);
 
@@ -655,7 +733,8 @@
     var projectId = state.project.id;
     var payload = {
       name: state.project.name,
-      overlays: state.project.overlays
+      overlays: state.project.overlays,
+      logo: ensureProjectLogo()
     };
     return VD.api
       .updateProject(projectId, payload)
@@ -1086,12 +1165,151 @@
       scheduleSave(false);
     });
 
-    byId("input-font-size").addEventListener("input", function (e) {
+    function applyFontSizePt(rawPt, syncNumberInput) {
       var ov = getSelectedOverlay();
       if (!ov) return;
-      ov.font_size = Number(parseFloat(e.target.value).toFixed(3));
-      byId("font-size-label").textContent = fontSizeDescription(ov.font_size);
+      var parsed = parseInt(rawPt, 10);
+      if (isNaN(parsed)) return;
+      var clamped = Math.max(12, Math.min(200, parsed));
+      ov.font_size = ptToFontSize(clamped);
+      byId("input-font-size").value = String(clamped);
+      if (syncNumberInput !== false) {
+        byId("input-font-size-pt").value = String(clamped);
+      }
       stageCtrl.updateSingleOverlay(ov);
+      scheduleSave(false);
+    }
+
+    byId("input-font-size").addEventListener("input", function (e) {
+      applyFontSizePt(e.target.value, true);
+    });
+
+    byId("input-font-size-pt").addEventListener("input", function (e) {
+      var parsed = parseInt(e.target.value, 10);
+      if (!isNaN(parsed) && parsed >= 12 && parsed <= 200) {
+        applyFontSizePt(parsed, false);
+      }
+    });
+
+    byId("input-font-size-pt").addEventListener("change", function (e) {
+      var ov = getSelectedOverlay();
+      if (!ov) return;
+      var parsed = parseInt(e.target.value, 10);
+      if (isNaN(parsed)) {
+        e.target.value = String(fontSizeToPt(ov.font_size));
+        return;
+      }
+      applyFontSizePt(parsed, true);
+    });
+
+    byId("btn-font-dec").addEventListener("click", function () {
+      var ov = getSelectedOverlay();
+      if (!ov) return;
+      applyFontSizePt(fontSizeToPt(ov.font_size) - 2, true);
+    });
+
+    byId("btn-font-inc").addEventListener("click", function () {
+      var ov = getSelectedOverlay();
+      if (!ov) return;
+      applyFontSizePt(fontSizeToPt(ov.font_size) + 2, true);
+    });
+
+    byId("select-font-size-preset").addEventListener("change", function (e) {
+      if (e.target.value) {
+        applyFontSizePt(e.target.value, true);
+        e.target.value = "";
+      }
+    });
+
+    // Logo pre-impostato (logo.png)
+    byId("input-logo-enabled").addEventListener("change", function (e) {
+      var logo = ensureProjectLogo();
+      if (!logo) return;
+      logo.enabled = Boolean(e.target.checked);
+      renderLogoPanel();
+      stageCtrl.setLogo(logo, true);
+      scheduleSave(false);
+    });
+
+    byId("input-logo-size").addEventListener("input", function (e) {
+      var logo = ensureProjectLogo();
+      if (!logo) return;
+      var pct = Math.max(4, Math.min(70, parseInt(e.target.value, 10) || 16));
+      logo.size = Number((pct / 100).toFixed(3));
+      byId("logo-size-value").textContent = pct + "%";
+      stageCtrl.setLogo(logo, false);
+      scheduleSave(false);
+    });
+
+    var cornerBtns = document.querySelectorAll("[data-logo-pos]");
+    for (var c = 0; c < cornerBtns.length; c++) {
+      cornerBtns[c].addEventListener("click", function () {
+        var logo = ensureProjectLogo();
+        if (!logo) return;
+        var pos = this.getAttribute("data-logo-pos");
+        var videoEl = byId("video-player");
+        var vidW = (state.project && state.project.video && state.project.video.width) || videoEl.videoWidth || 16;
+        var vidH = (state.project && state.project.video && state.project.video.height) || videoEl.videoHeight || 9;
+        var vidRatio = vidW / Math.max(1, vidH);
+        var logoRatio = (state.logoInfo && state.logoInfo.aspect_ratio) || 1;
+        var halfH = (Number(logo.size) || 0.16) / 2;
+        var halfW = ((Number(logo.size) || 0.16) * logoRatio) / (2 * vidRatio);
+        var margin = 0.04;
+        var leftX = Number(Math.min(0.45, Math.max(0.08, halfW + margin)).toFixed(4));
+        var rightX = Number((1 - leftX).toFixed(4));
+        var topY = Number(Math.min(0.45, Math.max(0.08, halfH + margin)).toFixed(4));
+        var bottomY = Number((1 - topY).toFixed(4));
+
+        if (pos === "tl") {
+          logo.x = leftX;
+          logo.y = topY;
+        } else if (pos === "tr") {
+          logo.x = rightX;
+          logo.y = topY;
+        } else if (pos === "bl") {
+          logo.x = leftX;
+          logo.y = bottomY;
+        } else if (pos === "br") {
+          logo.x = rightX;
+          logo.y = bottomY;
+        } else {
+          logo.x = 0.5;
+          logo.y = 0.5;
+        }
+        stageCtrl.setLogo(logo, false);
+        scheduleSave(false);
+      });
+    }
+
+    var glowBtns = document.querySelectorAll("[data-logo-glow]");
+    for (var g = 0; g < glowBtns.length; g++) {
+      glowBtns[g].addEventListener("click", function () {
+        var logo = ensureProjectLogo();
+        if (!logo) return;
+        logo.glow_color = this.getAttribute("data-logo-glow");
+        renderLogoPanel();
+        stageCtrl.setLogo(logo, true);
+        scheduleSave(false);
+      });
+    }
+
+    byId("input-logo-spread").addEventListener("input", function (e) {
+      var logo = ensureProjectLogo();
+      if (!logo) return;
+      var pct = Math.max(0, Math.min(100, parseInt(e.target.value, 10) || 0));
+      logo.glow_spread = Number((pct / 100).toFixed(2));
+      byId("logo-spread-value").textContent = pct + "%";
+      stageCtrl.setLogo(logo, false);
+      scheduleSave(false);
+    });
+
+    byId("input-logo-softness").addEventListener("input", function (e) {
+      var logo = ensureProjectLogo();
+      if (!logo) return;
+      var pct = Math.max(0, Math.min(100, parseInt(e.target.value, 10) || 0));
+      logo.glow_softness = Number((pct / 100).toFixed(2));
+      byId("logo-softness-value").textContent = pct + "%";
+      stageCtrl.setLogo(logo, false);
       scheduleSave(false);
     });
 
@@ -1174,6 +1392,7 @@
       stageEl: byId("video-stage"),
       videoEl: byId("video-player"),
       layerEl: byId("overlay-layer"),
+      logoContainerEl: byId("logo-container"),
       containerEl: byId("overlays-container"),
       guideV: byId("guide-v"),
       guideH: byId("guide-h"),
@@ -1186,6 +1405,14 @@
       },
       onPositionChange: function () {
         scheduleSave(false);
+      },
+      onLogoChange: function (logo, commit) {
+        var sizePct = Math.round((Number(logo.size) || 0.16) * 100);
+        byId("input-logo-size").value = String(sizePct);
+        byId("logo-size-value").textContent = sizePct + "%";
+        if (commit) {
+          scheduleSave(false);
+        }
       }
     });
 
@@ -1235,10 +1462,13 @@
 
     bindEvents();
 
-    Promise.all([VD.api.getHealth(), VD.api.getFonts()])
+    Promise.all([VD.api.getHealth(), VD.api.getFonts(), VD.api.getLogoInfo()])
       .then(function (results) {
         state.health = results[0];
         injectFonts(results[1].fonts || []);
+        state.logoInfo = results[2] || { available: false, aspect_ratio: 1, version_tag: "" };
+        stageCtrl.setLogoInfo(state.logoInfo);
+        renderLogoPanel();
 
         if (state.health.auth_enabled) {
           byId("btn-logout-home").classList.remove("hidden");

@@ -1,8 +1,10 @@
-/* Anteprima video + overlay testi trascinabili con guide magnetiche (WYSIWYG) */
+/* Anteprima video + logo trascinabile/ridimensionabile + overlay testi WYSIWYG */
 (function (global) {
   "use strict";
 
   var VD = (global.VideoDock = global.VideoDock || {});
+
+  var PREVIEW_LOGO_CORE_H = 220;
 
   function hexToRgbTuple(hex) {
     var clean = (hex || "#000000").replace("#", "");
@@ -53,19 +55,53 @@
     return 1;
   }
 
+  /**
+   * Calcola il fattore di scala del PNG anteprima (che include il padding simmetrico dell'alone)
+   * rispetto alle dimensioni core del logo — formula identica a renderer.py.
+   */
+  function computeLogoCanvasScale(aspectRatio, logo) {
+    var color = (logo && logo.glow_color) || "none";
+    var spread = Math.max(0, Math.min(1, Number((logo && logo.glow_spread) || 0)));
+    var softness = Math.max(0, Math.min(1, Number((logo && logo.glow_softness) || 0)));
+    if (color === "none" || (spread <= 0.001 && softness <= 0.001)) {
+      return { sx: 1, sy: 1 };
+    }
+    // Stessa quantizzazione a passi del 2% dell'endpoint /api/logo/preview
+    var qSpread = (Math.round((spread * 100) / 2) * 2) / 100;
+    var qSoftness = (Math.round((softness * 100) / 2) * 2) / 100;
+    var coreH = PREVIEW_LOGO_CORE_H;
+    var coreW = Math.max(16, Math.round(coreH * (aspectRatio || 1)));
+    var spreadPx = Math.round(qSpread * coreH * 0.28);
+    var blurPx = qSoftness * coreH * 0.30;
+    var padPx = spreadPx + Math.ceil(blurPx * 2.6) + Math.max(4, Math.round(coreH * 0.02));
+    return {
+      sx: (coreW + padPx * 2) / coreW,
+      sy: (coreH + padPx * 2) / coreH
+    };
+  }
+
   function StageController(opts) {
     this.stageEl = opts.stageEl;
     this.videoEl = opts.videoEl;
     this.layerEl = opts.layerEl;
+    this.logoContainerEl = opts.logoContainerEl;
     this.containerEl = opts.containerEl;
     this.guideV = opts.guideV;
     this.guideH = opts.guideH;
     this.onSelect = opts.onSelect;
     this.onPositionChange = opts.onPositionChange;
+    this.onLogoChange = opts.onLogoChange;
     this.getFontFamily = opts.getFontFamily;
 
     this.overlays = [];
     this.selectedId = null;
+    this.logo = null;
+    this.logoInfo = { available: false, aspect_ratio: 1, version_tag: "" };
+    this.logoEl = null;
+    this.logoImgEl = null;
+    this.logoPreviewTimer = null;
+    this.lastLogoSrc = "";
+
     this.boxWidth = 0;
     this.boxHeight = 0;
     this.domMap = {};
@@ -89,6 +125,16 @@
       this._ro.observe(this.stageEl);
     }
   }
+
+  StageController.prototype.setLogoInfo = function (info) {
+    this.logoInfo = info || { available: false, aspect_ratio: 1, version_tag: "" };
+    this.renderLogo(true);
+  };
+
+  StageController.prototype.setLogo = function (logo, immediatePreview) {
+    this.logo = logo || null;
+    this.renderLogo(Boolean(immediatePreview));
+  };
 
   StageController.prototype.syncLayerRect = function () {
     var stageW = this.stageEl.clientWidth;
@@ -125,6 +171,7 @@
     this.layerEl.style.height = Math.round(renderH) + "px";
 
     this._applyAllStyles();
+    this._applyLogoLayout();
   };
 
   StageController.prototype.setData = function (overlays, selectedId) {
@@ -142,6 +189,130 @@
       }
     }
   };
+
+  // --- Logo rendering & interaction (z-index 6, sotto ai testi) -------------
+
+  StageController.prototype.renderLogo = function (immediatePreview) {
+    if (!this.logoContainerEl) {
+      return;
+    }
+    var visible = Boolean(this.logoInfo && this.logoInfo.available && this.logo && this.logo.enabled);
+    if (!visible) {
+      if (this.logoEl) {
+        this.logoEl.classList.add("hidden");
+      }
+      return;
+    }
+
+    if (!this.logoEl) {
+      var self = this;
+      var wrap = document.createElement("div");
+      wrap.className = "stage-logo-item";
+
+      var img = document.createElement("img");
+      img.className = "stage-logo-img";
+      img.alt = "Logo";
+      img.draggable = false;
+
+      var resizeHandle = document.createElement("div");
+      resizeHandle.className = "stage-logo-resize";
+      resizeHandle.title = "Trascina per ridimensionare il logo";
+
+      wrap.appendChild(img);
+      wrap.appendChild(resizeHandle);
+
+      wrap.addEventListener("mousedown", function (e) {
+        if (e.button !== 0) {
+          return;
+        }
+        e.preventDefault();
+        e.stopPropagation();
+        self._startLogoDrag("move", e.clientX, e.clientY);
+      });
+
+      resizeHandle.addEventListener("mousedown", function (e) {
+        if (e.button !== 0) {
+          return;
+        }
+        e.preventDefault();
+        e.stopPropagation();
+        self._startLogoDrag("resize", e.clientX, e.clientY);
+      });
+
+      this.logoContainerEl.appendChild(wrap);
+      this.logoEl = wrap;
+      this.logoImgEl = img;
+    }
+
+    this.logoEl.classList.remove("hidden");
+    this._applyLogoLayout();
+    this._scheduleLogoPreviewImage(immediatePreview);
+  };
+
+  StageController.prototype._applyLogoLayout = function () {
+    if (!this.logoEl || !this.logo || !this.logo.enabled || !this.logoInfo.available) {
+      return;
+    }
+    var h = this.boxHeight || 360;
+    var ratio = this.logoInfo.aspect_ratio || 1;
+    var coreH = Math.max(16, Math.round(this.logo.size * h));
+    var coreW = Math.max(16, Math.round(coreH * ratio));
+
+    this.logoEl.style.left = (this.logo.x * 100).toFixed(3) + "%";
+    this.logoEl.style.top = (this.logo.y * 100).toFixed(3) + "%";
+    this.logoEl.style.width = coreW + "px";
+    this.logoEl.style.height = coreH + "px";
+
+    if (this.logoImgEl) {
+      var scale = computeLogoCanvasScale(ratio, this.logo);
+      this.logoImgEl.style.width = (scale.sx * 100).toFixed(2) + "%";
+      this.logoImgEl.style.height = (scale.sy * 100).toFixed(2) + "%";
+    }
+  };
+
+  StageController.prototype._scheduleLogoPreviewImage = function (immediate) {
+    if (!this.logoImgEl || !this.logo || !this.logo.enabled || !this.logoInfo.available) {
+      return;
+    }
+    var targetUrl = VD.api.getLogoPreviewUrl(this.logo, this.logoInfo.version_tag);
+    if (targetUrl === this.lastLogoSrc) {
+      return;
+    }
+    if (this.logoPreviewTimer) {
+      clearTimeout(this.logoPreviewTimer);
+      this.logoPreviewTimer = null;
+    }
+    var self = this;
+    var applySrc = function () {
+      self.lastLogoSrc = targetUrl;
+      self.logoImgEl.src = targetUrl;
+    };
+    if (immediate || !this.lastLogoSrc) {
+      applySrc();
+    } else {
+      this.logoPreviewTimer = setTimeout(applySrc, 120);
+    }
+  };
+
+  StageController.prototype._startLogoDrag = function (mode, clientX, clientY) {
+    if (!this.logo) {
+      return;
+    }
+    document.body.classList.add("dragging-move");
+    this.dragging = {
+      kind: mode === "resize" ? "logo-resize" : "logo-move",
+      logo: this.logo,
+      startClientX: clientX,
+      startClientY: clientY,
+      origX: this.logo.x,
+      origY: this.logo.y,
+      origSize: this.logo.size
+    };
+    window.addEventListener("mousemove", this._onMouseMove);
+    window.addEventListener("mouseup", this._onMouseUp);
+  };
+
+  // --- Text overlays --------------------------------------------------------
 
   StageController.prototype._rebuildDom = function () {
     this.containerEl.innerHTML = "";
@@ -174,7 +345,7 @@
 
   StageController.prototype._applyOverlayStyle = function (ov, el) {
     var h = this.boxHeight || 360;
-    var fontPx = Math.max(10, Math.round(ov.font_size * h));
+    var fontPx = Math.max(8, Math.round(ov.font_size * h));
 
     el.textContent = ov.text || "";
     el.style.left = (ov.x * 100).toFixed(3) + "%";
@@ -266,7 +437,9 @@
     if (typeof this.onSelect === "function") {
       this.onSelect(ov.id, false);
     }
+    document.body.classList.add("dragging-move");
     this.dragging = {
+      kind: "text",
       ov: ov,
       startClientX: startClientX,
       startClientY: startClientY,
@@ -281,6 +454,22 @@
     if (!this.dragging || !this.boxWidth || !this.boxHeight) {
       return;
     }
+
+    if (this.dragging.kind === "logo-resize") {
+      var dySize = ((e.clientY - this.dragging.startClientY) * 2) / this.boxHeight;
+      var dxSize =
+        ((e.clientX - this.dragging.startClientX) * 2) /
+        (this.boxHeight * (this.logoInfo.aspect_ratio || 1));
+      var delta = Math.abs(dySize) >= Math.abs(dxSize) ? dySize : dxSize;
+      var nextSize = Math.max(0.04, Math.min(0.70, this.dragging.origSize + delta));
+      this.dragging.logo.size = Number(nextSize.toFixed(3));
+      this._applyLogoLayout();
+      if (typeof this.onLogoChange === "function") {
+        this.onLogoChange(this.dragging.logo, false);
+      }
+      return;
+    }
+
     var dx = (e.clientX - this.dragging.startClientX) / this.boxWidth;
     var dy = (e.clientY - this.dragging.startClientY) / this.boxHeight;
 
@@ -300,6 +489,16 @@
     this.guideV.classList.toggle("hidden", !snapV);
     this.guideH.classList.toggle("hidden", !snapH);
 
+    if (this.dragging.kind === "logo-move") {
+      this.dragging.logo.x = Number(nx.toFixed(4));
+      this.dragging.logo.y = Number(ny.toFixed(4));
+      this._applyLogoLayout();
+      if (typeof this.onLogoChange === "function") {
+        this.onLogoChange(this.dragging.logo, false);
+      }
+      return;
+    }
+
     this.dragging.ov.x = Number(nx.toFixed(4));
     this.dragging.ov.y = Number(ny.toFixed(4));
 
@@ -314,15 +513,20 @@
     if (!this.dragging) {
       return;
     }
-    var movedOv = this.dragging.ov;
+    var st = this.dragging;
     this.dragging = null;
+    document.body.classList.remove("dragging-move");
     this.guideV.classList.add("hidden");
     this.guideH.classList.add("hidden");
     window.removeEventListener("mousemove", this._onMouseMove);
     window.removeEventListener("mouseup", this._onMouseUp);
 
-    if (typeof this.onPositionChange === "function") {
-      this.onPositionChange(movedOv);
+    if (st.kind === "logo-move" || st.kind === "logo-resize") {
+      if (typeof this.onLogoChange === "function") {
+        this.onLogoChange(st.logo, true);
+      }
+    } else if (typeof this.onPositionChange === "function") {
+      this.onPositionChange(st.ov);
     }
   };
 

@@ -18,7 +18,7 @@ class TextOverlay(BaseModel):
     start_time: float = Field(default=0.0, ge=0.0)
     end_time: float = Field(default=4.0, gt=0.0)
     font_id: str = Field(default="moderno", min_length=1, max_length=32)
-    font_size: float = Field(default=0.06, ge=0.025, le=0.20)
+    font_size: float = Field(default=0.06, ge=0.012, le=0.25)
     color: str = Field(default="#FFFFFF")
     bg_style: Literal["box", "outline", "none"] = Field(default="box")
     bg_color: str = Field(default="#000000")
@@ -37,6 +37,16 @@ class TextOverlay(BaseModel):
         if self.end_time <= self.start_time:
             self.end_time = round(self.start_time + 0.5, 3)
         return self
+
+
+class LogoOverlay(BaseModel):
+    enabled: bool = Field(default=False)
+    x: float = Field(default=0.88, ge=0.0, le=1.0)
+    y: float = Field(default=0.14, ge=0.0, le=1.0)
+    size: float = Field(default=0.16, ge=0.04, le=0.70)
+    glow_color: Literal["none", "white", "black"] = Field(default="none")
+    glow_spread: float = Field(default=0.25, ge=0.0, le=1.0)
+    glow_softness: float = Field(default=0.40, ge=0.0, le=1.0)
 
 
 class VideoMeta(BaseModel):
@@ -69,6 +79,7 @@ class Project(BaseModel):
     error_message: Optional[str] = None
     video: Optional[VideoMeta] = None
     overlays: list[TextOverlay] = Field(default_factory=list)
+    logo: LogoOverlay = Field(default_factory=LogoOverlay)
     last_export_filename: Optional[str] = None
     last_export_at: Optional[str] = None
     has_export: bool = False
@@ -90,3 +101,4 @@ class ProjectSummary(BaseModel):
 class ProjectUpdate(BaseModel):
     name: Optional[str] = Field(default=None, min_length=1, max_length=120)
     overlays: list[TextOverlay] = Field(default_factory=list)
+    logo: Optional[LogoOverlay] = None

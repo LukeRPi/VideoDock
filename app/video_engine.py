@@ -11,8 +11,9 @@ from pathlib import Path
 from typing import Callable, Optional
 
 from .config import get_settings
-from .models import TextOverlay, VideoMeta
-from .renderer import RenderedOverlay, render_overlay_png
+from .logo import resolve_logo_path
+from .models import LogoOverlay, TextOverlay, VideoMeta
+from .renderer import RenderedLogo, RenderedOverlay, render_logo_png, render_overlay_png
 
 logger = logging.getLogger(__name__)
 
@@ -275,6 +276,7 @@ def _build_export_command(
     output_tmp: Path,
     meta: VideoMeta,
     rendered: list[RenderedOverlay],
+    rendered_logo: Optional[RenderedLogo],
     filter_script_path: Path,
     hwaccel: str,
 ) -> list[str]:
@@ -292,13 +294,28 @@ def _build_export_command(
         "[0:v]scale=max(2\\,trunc(iw/2)*2):max(2\\,trunc(ih/2)*2),setsar=1[v0]"
     ]
     prev_label = "v0"
+    next_input_idx = 1
+
+    # Logo fisso per tutta la durata del video, posizionato SOTTO ai testi
+    if rendered_logo is not None:
+        cmd.extend(["-i", str(rendered_logo.png_path)])
+        logo_in = next_input_idx
+        next_input_idx += 1
+        filter_parts.append(f"[{logo_in}:v]format=rgba[logo_rgba]")
+        filter_parts.append(
+            f"[{prev_label}][logo_rgba]overlay="
+            f"x={rendered_logo.pos_x}:y={rendered_logo.pos_y}:"
+            f"shortest=0:eof_action=repeat[v_logo]"
+        )
+        prev_label = "v_logo"
 
     for idx, item in enumerate(rendered):
         ov = item.overlay
         start = max(0.0, min(ov.start_time, max(0.0, meta.duration - 0.05)))
         end = max(start + 0.05, min(ov.end_time, meta.duration))
         dur = end - start
-        input_idx = idx + 1
+        input_idx = next_input_idx
+        next_input_idx += 1
         ov_label = f"ov{idx}"
         next_label = f"v{idx + 1}"
 
@@ -396,10 +413,11 @@ def export_video(
     work_dir: Path,
     meta: VideoMeta,
     overlays: list[TextOverlay],
+    logo: Optional[LogoOverlay] = None,
     progress_cb: Optional[ProgressCallback] = None,
     cancel_check: Optional[Callable[[], bool]] = None,
 ) -> str:
-    """Esporta il video alla risoluzione originale con tutti i testi sovrapposti.
+    """Esporta il video alla risoluzione originale con eventuale logo e tutti i testi sovrapposti.
 
     Restituisce l'encoder effettivamente usato ('libx264', 'h264_vaapi' o 'h264_nvenc').
     """
@@ -412,9 +430,23 @@ def export_video(
     target_w = max(2, (meta.width // 2) * 2)
     target_h = max(2, (meta.height // 2) * 2)
 
+    rendered_logo: Optional[RenderedLogo] = None
     rendered: list[RenderedOverlay] = []
     if progress_cb:
-        progress_cb(2, "Preparazione dei testi...")
+        progress_cb(2, "Preparazione logo e testi...")
+
+    if logo is not None and logo.enabled:
+        logo_file = resolve_logo_path()
+        if logo_file is not None:
+            rendered_logo = render_logo_png(
+                logo_path=logo_file,
+                logo=logo,
+                video_width=target_w,
+                video_height=target_h,
+                output_path=work_dir / "logo_overlay.png",
+            )
+        else:
+            logger.warning("Logo abilitato sul progetto ma logo.png non trovato: esportazione senza logo.")
 
     for idx, ov in enumerate(overlays):
         png_path = work_dir / f"overlay_{idx:03d}.png"
@@ -445,6 +477,7 @@ def export_video(
                 output_tmp=output_tmp,
                 meta=meta,
                 rendered=rendered,
+                rendered_logo=rendered_logo,
                 filter_script_path=filter_script_path,
                 hwaccel=mode,
             )

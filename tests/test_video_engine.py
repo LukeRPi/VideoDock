@@ -186,3 +186,80 @@ def test_rotated_portrait_video(tmp_path: Path, monkeypatch):
     assert proxy_meta.height == 480
     assert proxy_meta.width == 270
 
+
+def test_export_with_logo_beneath_text(tmp_path: Path, monkeypatch):
+    from PIL import ImageDraw
+    from app.models import LogoOverlay
+
+    data_dir = tmp_path / "data"
+    data_dir.mkdir(parents=True, exist_ok=True)
+    # Crea logo verde acceso in /data/logo.png
+    logo_path = data_dir / "logo.png"
+    logo_img = Image.new("RGBA", (180, 180), (0, 0, 0, 0))
+    ImageDraw.Draw(logo_img).ellipse([20, 20, 160, 160], fill=(0, 230, 0, 255))
+    logo_img.save(logo_path, format="PNG")
+
+    monkeypatch.setenv("DATA_DIR", str(data_dir))
+    monkeypatch.setenv("FFMPEG_HWACCEL", "none")
+    monkeypatch.setenv("FFMPEG_PRESET", "ultrafast")
+    reload_settings()
+
+    src = tmp_path / "bg.mp4"
+    _make_sample_video(src, width=640, height=360, duration=1.5)
+    meta = probe_video(src)
+
+    logo = LogoOverlay(
+        enabled=True,
+        x=0.5,
+        y=0.5,
+        size=0.45,
+        glow_color="white",
+        glow_spread=0.4,
+        glow_softness=0.4,
+    )
+    # Testo con box rosso esattamente sopra al centro del logo verde -> il rosso deve stare SOPRA al verde
+    text_ov = TextOverlay(
+        id="top_text",
+        text="SOPRA",
+        x=0.5,
+        y=0.5,
+        start_time=0.0,
+        end_time=1.5,
+        font_id="classico",
+        font_size=0.10,
+        color="#FF0000",
+        bg_style="box",
+        bg_color="#FF0000",
+        fade=False,
+    )
+
+    out = tmp_path / "export_logo.mp4"
+    encoder = export_video(
+        input_path=src,
+        output_path=out,
+        work_dir=tmp_path / "work",
+        meta=meta,
+        overlays=[text_ov],
+        logo=logo,
+    )
+    assert encoder == "libx264"
+    assert out.exists()
+
+    frame = tmp_path / "frame.png"
+    res = subprocess.run(
+        ["ffmpeg", "-y", "-ss", "0.5", "-i", str(out), "-frames:v", "1", str(frame)],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert res.returncode == 0, res.stderr
+
+    with Image.open(frame) as img:
+        # Al centro (320, 180) il box rosso del testo deve prevalere sul logo verde
+        center = img.getpixel((320, 180))
+        assert center[0] > 140, f"Il testo dovrebbe stare sopra al logo: {center}"
+        # Poco più in alto (320, 125) sul cerchio del logo deve prevalere il verde
+        logo_px = img.getpixel((320, 125))
+        assert logo_px[1] > 150 and logo_px[0] < 100, f"Il logo verde dovrebbe essere visibile: {logo_px}"
+
+

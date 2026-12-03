@@ -27,6 +27,19 @@ Video editor web minimale in italiano progettato per chi non ha esperienza di mo
 
 ---
 
+## Aggiungere un logo pre-impostato (`logo.png`)
+
+1. Copia il tuo file trasparente **`logo.png`** nella cartella principale del progetto (accanto a `Dockerfile` e `docker-compose.yml`).
+2. Ricostruisci e avvia il container:
+   ```bash
+   docker compose up -d --build
+   ```
+3. *(Alternativa rapida senza rebuild)*: puoi anche copiare o sostituire il file direttamente in `./data/logo.png` — l'editor lo riconosce automaticamente.
+
+Nell'editor troverai la scheda **Logo sul video** per attivarlo, spostarlo liberamente (o negli angoli rapidi), ridimensionarlo e applicare un alone morbido bianco o nero dietro alla silhouette del logo con controlli separati di **Ampiezza** e **Morbidezza**.
+
+---
+
 ## Abilitare una password d'accesso (opzionale)
 
 Imposta `APP_PASSWORD` nel file `.env` (o direttamente in `docker-compose.yml`):

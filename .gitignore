@@ -1,24 +1,7 @@
-# Python
 __pycache__/
 *.py[cod]
-*$py.class
-*.egg-info/
 .pytest_cache/
-.coverage
-htmlcov/
-
-# Virtual environments
-.venv/
-venv/
-ENV/
-
-# Environment & runtime data
-.env
 data/
-
-# Archives & OS/editor artifacts
+.env
 *.zip
 .DS_Store
-Thumbs.db
-.vscode/
-.idea/

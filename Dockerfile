@@ -27,6 +27,11 @@ RUN pip install --no-cache-dir -r /app/requirements.txt
 COPY app /app/app
 COPY static /app/static
 
+# Copia opzionale di logo.png dalla root del progetto (non fallisce se assente)
+COPY requirements.txt logo.pn[g] /tmp/logo_stage/
+RUN if [ -f /tmp/logo_stage/logo.png ]; then cp /tmp/logo_stage/logo.png /app/logo.png; fi \
+    && rm -rf /tmp/logo_stage
+
 RUN mkdir -p /data/projects
 
 VOLUME ["/data"]
