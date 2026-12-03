@@ -5,3 +5,4 @@ data/
 .env
 *.zip
 .DS_Store
+logo.png
