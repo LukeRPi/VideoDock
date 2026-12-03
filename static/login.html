@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Accesso — VideoDock2</title>
+  <link rel="stylesheet" href="/static/css/style.css">
+</head>
+<body class="login-body">
+  <main class="login-card">
+    <div class="brand login-brand">
+      <span class="brand-badge">VD</span>
+      <div>
+        <div class="brand-title">VideoDock2</div>
+        <div class="brand-sub">Editor testi su video</div>
+      </div>
+    </div>
+
+    <form id="login-form" class="login-form">
+      <label for="password-input" class="form-label">Inserisci la password per accedere</label>
+      <input id="password-input" class="form-input" type="password" autocomplete="current-password" required autofocus placeholder="Password">
+      <div id="login-error" class="alert alert-error hidden"></div>
+      <button id="login-submit" class="btn btn-primary btn-lg btn-block" type="submit">Entra</button>
+    </form>
+  </main>
+
+  <script>
+    (function () {
+      var form = document.getElementById("login-form");
+      var input = document.getElementById("password-input");
+      var errBox = document.getElementById("login-error");
+      var submitBtn = document.getElementById("login-submit");
+
+      form.addEventListener("submit", function (e) {
+        e.preventDefault();
+        errBox.classList.add("hidden");
+        submitBtn.disabled = true;
+        submitBtn.textContent = "Verifica...";
+
+        fetch("/api/auth/login", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ password: input.value })
+        })
+          .then(function (res) {
+            if (res.ok) {
+              window.location.href = "/";
+              return null;
+            }
+            return res.json().catch(function () {
+              return { detail: "Password non corretta." };
+            });
+          })
+          .then(function (data) {
+            if (data) {
+              errBox.textContent = data.detail || "Password non corretta.";
+              errBox.classList.remove("hidden");
+              submitBtn.disabled = false;
+              submitBtn.textContent = "Entra";
+              input.select();
+            }
+          })
+          .catch(function () {
+            errBox.textContent = "Errore di connessione al server.";
+            errBox.classList.remove("hidden");
+            submitBtn.disabled = false;
+            submitBtn.textContent = "Entra";
+          });
+      });
+    })();
+  </script>
+</body>
+</html>

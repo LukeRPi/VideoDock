@@ -1,0 +1,14 @@
+# Override per accelerazione hardware Intel QuickSync / AMD VAAPI su Linux
+# Uso: docker compose -f docker-compose.yml -f docker-compose.vaapi.yml up -d
+services:
+  videodock2:
+    environment:
+      - FFMPEG_HWACCEL=vaapi
+      - FFMPEG_VAAPI_DEVICE=${FFMPEG_VAAPI_DEVICE:-/dev/dri/renderD128}
+      - FFMPEG_HWACCEL_FALLBACK=true
+    devices:
+      - /dev/dri:/dev/dri
+    # Il container gira come root e accede direttamente a /dev/dri.
+    # Se esegui con un utente non-root, aggiungi qui il GID numerico del gruppo render dell'host:
+    # group_add:
+    #   - "109"

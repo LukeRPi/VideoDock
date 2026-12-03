@@ -1,0 +1,16 @@
+# Override per accelerazione hardware NVIDIA NVENC (richiede NVIDIA Container Toolkit)
+# Uso: docker compose -f docker-compose.yml -f docker-compose.nvidia.yml up -d
+services:
+  videodock2:
+    environment:
+      - FFMPEG_HWACCEL=nvenc
+      - FFMPEG_HWACCEL_FALLBACK=true
+      - NVIDIA_VISIBLE_DEVICES=all
+      - NVIDIA_DRIVER_CAPABILITIES=video,compute,utility
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu, video]

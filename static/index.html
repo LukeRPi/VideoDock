@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>VideoDock2 — Aggiungi testi ai tuoi video</title>
+  <link rel="stylesheet" href="/static/css/style.css">
+</head>
+<body>
+  <!-- =================================================================== -->
+  <!-- SCHERMATA HOME: CARICA VIDEO E PROGETTI RECENTI                     -->
+  <!-- =================================================================== -->
+  <div id="home-view" class="view">
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-badge">VD</span>
+        <div>
+          <div class="brand-title">VideoDock2</div>
+          <div class="brand-sub">Aggiungi testi ai tuoi video in modo semplice</div>
+        </div>
+      </div>
+      <div class="topbar-right">
+        <button id="btn-logout-home" class="btn btn-ghost hidden" type="button">Esci</button>
+      </div>
+    </header>
+
+    <main class="home-main">
+      <section class="upload-card">
+        <div id="dropzone" class="dropzone" tabindex="0" role="button" aria-label="Scegli un video dal computer">
+          <div class="dropzone-icon" aria-hidden="true">
+            <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+              <polyline points="17 8 12 3 7 8"></polyline>
+              <line x1="12" y1="3" x2="12" y2="15"></line>
+            </svg>
+          </div>
+          <h1 class="dropzone-title">Scegli un video dal computer</h1>
+          <p class="dropzone-hint">Trascina qui un file video oppure clicca il pulsante qui sotto.<br>Formati supportati: MP4, MOV, MKV, AVI, WebM.</p>
+          <button id="btn-choose-file" class="btn btn-primary btn-lg" type="button">Seleziona video</button>
+          <input id="file-input" type="file" accept=".mp4,.mov,.mkv,.avi,.webm,.m4v,.mpg,.mpeg,.wmv,video/*" class="hidden">
+        </div>
+
+        <div id="upload-progress-box" class="progress-box hidden">
+          <div class="progress-header">
+            <span id="upload-progress-label">Caricamento video sul server...</span>
+            <strong id="upload-progress-pct">0%</strong>
+          </div>
+          <div class="progress-track">
+            <div id="upload-progress-bar" class="progress-fill" style="width: 0%;"></div>
+          </div>
+          <p id="upload-progress-note" class="progress-note">Il lavoro pesante viene svolto dal server: non chiudere questa pagina finché non parte l'editor.</p>
+        </div>
+
+        <div id="home-error" class="alert alert-error hidden"></div>
+      </section>
+
+      <section class="projects-section">
+        <div class="section-header">
+          <h2>I tuoi progetti recenti</h2>
+          <span id="retention-badge" class="muted-note"></span>
+        </div>
+        <div id="projects-grid" class="projects-grid"></div>
+        <div id="projects-empty" class="empty-state hidden">
+          Non hai ancora progetti salvati. Carica il tuo primo video qui sopra per iniziare!
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- =================================================================== -->
+  <!-- SCHERMATA EDITOR                                                    -->
+  <!-- =================================================================== -->
+  <div id="editor-view" class="view hidden">
+    <header class="topbar editor-topbar">
+      <div class="topbar-left">
+        <button id="btn-back-home" class="btn btn-secondary" type="button">← Progetti</button>
+        <input id="project-name-input" class="project-name-input" type="text" maxlength="120" aria-label="Nome del progetto" placeholder="Nome del progetto">
+        <span id="save-status" class="save-status">Salvato</span>
+      </div>
+      <div class="topbar-right">
+        <a id="btn-download-existing" class="btn btn-success-outline hidden" href="#" download>Scarica ultimo video</a>
+        <button id="btn-export" class="btn btn-success" type="button">Crea video finale</button>
+        <button id="btn-logout-editor" class="btn btn-ghost hidden" type="button">Esci</button>
+      </div>
+    </header>
+
+    <div id="editor-banner" class="editor-banner hidden"></div>
+
+    <div class="editor-layout">
+      <!-- COLONNA SINISTRA: ANTEPRIMA + COMANDI + BARRA TEMPI -->
+      <section class="stage-column">
+        <div id="video-stage" class="video-stage">
+          <video id="video-player" playsinline preload="metadata"></video>
+          <div id="overlay-layer" class="overlay-layer">
+            <div id="guide-v" class="snap-guide snap-guide-v hidden"></div>
+            <div id="guide-h" class="snap-guide snap-guide-h hidden"></div>
+            <div id="overlays-container"></div>
+          </div>
+          <div id="stage-loading" class="stage-loading hidden">
+            <div class="stage-loading-card">
+              <div id="stage-loading-text">Preparazione anteprima leggera...</div>
+              <div class="progress-track">
+                <div id="stage-loading-bar" class="progress-fill" style="width: 10%;"></div>
+              </div>
+              <div id="stage-loading-pct" class="muted-note">0%</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- CONTROLLI RIPRODUZIONE -->
+        <div class="transport-bar">
+          <button id="btn-play-pause" class="btn btn-primary btn-play" type="button">▶ Riproduci</button>
+          <button id="btn-step-back" class="btn btn-secondary btn-sm" type="button" title="Indietro di 1 secondo">-1s</button>
+          <button id="btn-step-fwd" class="btn btn-secondary btn-sm" type="button" title="Avanti di 1 secondo">+1s</button>
+          <input id="seek-slider" class="seek-slider" type="range" min="0" max="100" step="0.05" value="0" aria-label="Posizione nel video">
+          <span id="time-display" class="time-display">00:00 / 00:00</span>
+        </div>
+
+        <!-- BARRA VISIVA SEMPLIFICATA DEI TESTI -->
+        <div class="timeline-card">
+          <div class="timeline-header">
+            <span class="timeline-title">Quando appaiono i testi</span>
+            <span class="muted-note">Clicca un testo o trascina i bordi per cambiare durata</span>
+          </div>
+          <div id="timeline-container" class="timeline-container">
+            <div id="timeline-ruler" class="timeline-ruler"></div>
+            <div id="timeline-tracks" class="timeline-tracks"></div>
+            <div id="timeline-playhead" class="timeline-playhead" style="left: 0%;"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- COLONNA DESTRA: LISTA TESTI E PROPRIETÀ DEL TESTO SELEZIONATO -->
+      <aside class="sidebar-column">
+        <div class="sidebar-top">
+          <button id="btn-add-text" class="btn btn-primary btn-block" type="button">+ Aggiungi testo qui</button>
+        </div>
+
+        <div class="panel-card">
+          <div class="panel-title-row">
+            <span class="panel-title">Testi nel video</span>
+            <span id="overlay-count-badge" class="badge">0</span>
+          </div>
+          <div id="overlay-list" class="overlay-list"></div>
+          <div id="overlay-list-empty" class="empty-small">
+            Nessun testo ancora. Premi <strong>+ Aggiungi testo qui</strong> per iniziare!
+          </div>
+        </div>
+
+        <div id="inspector-card" class="panel-card hidden">
+          <div class="panel-title-row">
+            <span class="panel-title">Modifica testo selezionato</span>
+            <div class="inspector-actions">
+              <button id="btn-duplicate-overlay" class="btn btn-ghost btn-xs" type="button" title="Duplica questo testo">Duplica</button>
+              <button id="btn-delete-overlay" class="btn btn-danger-ghost btn-xs" type="button" title="Elimina questo testo">Elimina</button>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label for="input-text" class="form-label">Scrivi il testo (puoi andare a capo)</label>
+            <textarea id="input-text" class="form-textarea" rows="3" placeholder="Scrivi qui il testo..."></textarea>
+          </div>
+
+          <div class="form-group">
+            <span class="form-label">Quando appare nel video</span>
+            <div class="timing-quick-row">
+              <button id="btn-set-start-now" class="btn btn-secondary btn-sm" type="button">Inizia qui</button>
+              <button id="btn-set-end-now" class="btn btn-secondary btn-sm" type="button">Finisci qui</button>
+              <button id="btn-set-full" class="btn btn-ghost btn-sm" type="button">Tutto il video</button>
+            </div>
+            <div class="timing-inputs-row">
+              <label class="inline-field">
+                <span>Da</span>
+                <input id="input-start-time" class="form-input form-input-sm" type="text" placeholder="00:00">
+              </label>
+              <label class="inline-field">
+                <span>A</span>
+                <input id="input-end-time" class="form-input form-input-sm" type="text" placeholder="00:04">
+              </label>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label for="select-font" class="form-label">Carattere</label>
+            <select id="select-font" class="form-select"></select>
+          </div>
+
+          <div class="form-group">
+            <div class="label-with-value">
+              <label for="input-font-size" class="form-label">Dimensione</label>
+              <span id="font-size-label" class="muted-note">Media</span>
+            </div>
+            <input id="input-font-size" class="form-range" type="range" min="0.03" max="0.16" step="0.005" value="0.06">
+          </div>
+
+          <div class="form-group">
+            <span class="form-label">Colore del testo</span>
+            <div class="color-row">
+              <div id="text-color-swatches" class="swatch-group"></div>
+              <input id="input-text-color" class="color-picker" type="color" value="#FFFFFF" title="Scegli un altro colore">
+            </div>
+          </div>
+
+          <div class="form-group">
+            <span class="form-label">Sfondo per leggibilità</span>
+            <div class="segmented" role="group" aria-label="Stile leggibilità">
+              <button type="button" class="seg-btn" data-bg-style="box">Riquadro</button>
+              <button type="button" class="seg-btn" data-bg-style="outline">Contorno</button>
+              <button type="button" class="seg-btn" data-bg-style="none">Nessuno</button>
+            </div>
+            <div id="bg-color-section" class="color-row color-row-sub">
+              <div id="bg-color-swatches" class="swatch-group"></div>
+              <input id="input-bg-color" class="color-picker" type="color" value="#000000" title="Colore sfondo o contorno">
+            </div>
+          </div>
+
+          <div class="form-group checkbox-row">
+            <label class="checkbox-label">
+              <input id="input-fade" type="checkbox" checked>
+              <span>Dissolvenza dolce in entrata e uscita</span>
+            </label>
+          </div>
+
+          <div class="form-group position-row">
+            <span class="muted-note">Trascina il testo direttamente sul video per spostarlo.</span>
+            <button id="btn-center-overlay" class="btn btn-secondary btn-sm" type="button">Centra sul video</button>
+          </div>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <!-- =================================================================== -->
+  <!-- MODALE ESPORTAZIONE FINALE                                          -->
+  <!-- =================================================================== -->
+  <div id="export-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="export-modal-title">
+    <div class="modal-card">
+      <h2 id="export-modal-title" class="modal-title">Creazione del video finale</h2>
+      <div id="export-working">
+        <p id="export-status-text" class="modal-text">Il server sta preparando il video alla massima qualità...</p>
+        <div class="progress-track">
+          <div id="export-progress-bar" class="progress-fill" style="width: 5%;"></div>
+        </div>
+        <div id="export-progress-pct" class="modal-pct">0%</div>
+      </div>
+
+      <div id="export-done" class="hidden">
+        <div class="success-icon" aria-hidden="true">✓</div>
+        <p class="modal-text">Il tuo video con i testi è pronto!</p>
+        <a id="btn-modal-download" class="btn btn-success btn-lg btn-block" href="#" download>Scarica il video finale (.mp4)</a>
+        <button id="btn-modal-close-done" class="btn btn-secondary btn-block modal-secondary-btn" type="button">Torna all'editor</button>
+      </div>
+
+      <div id="export-error" class="hidden">
+        <div id="export-error-text" class="alert alert-error"></div>
+        <button id="btn-modal-close-error" class="btn btn-secondary btn-block" type="button">Chiudi</button>
+      </div>
+    </div>
+  </div>
+
+  <script defer src="/static/js/api.js"></script>
+  <script defer src="/static/js/stage.js"></script>
+  <script defer src="/static/js/timeline.js"></script>
+  <script defer src="/static/js/app.js"></script>
+</body>
+</html>

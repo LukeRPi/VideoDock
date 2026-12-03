@@ -1,0 +1,21 @@
+services:
+  videodock2:
+    build: .
+    image: videodock2:latest
+    container_name: videodock2
+    restart: unless-stopped
+    ports:
+      - "${PORT:-8080}:8080"
+    environment:
+      - DATA_DIR=/data
+      - APP_PASSWORD=${APP_PASSWORD:-}
+      - RETENTION_DAYS=${RETENTION_DAYS:-7}
+      - MAX_UPLOAD_MB=${MAX_UPLOAD_MB:-2048}
+      - FFMPEG_HWACCEL=${FFMPEG_HWACCEL:-none}
+      - FFMPEG_HWACCEL_FALLBACK=${FFMPEG_HWACCEL_FALLBACK:-true}
+      - FFMPEG_VAAPI_DEVICE=${FFMPEG_VAAPI_DEVICE:-/dev/dri/renderD128}
+      - FFMPEG_CRF=${FFMPEG_CRF:-20}
+      - FFMPEG_PRESET=${FFMPEG_PRESET:-medium}
+      - PROXY_MAX_HEIGHT=${PROXY_MAX_HEIGHT:-480}
+    volumes:
+      - ./data:/data
